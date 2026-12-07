@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import java.util.Locale
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun PlaybackProgressBar(
@@ -156,10 +158,13 @@ fun PlaybackProgressBarPreview() {
 
 
 fun formatTime(ms: Long): String {
-    val totalSeconds = (ms / 1000).coerceAtLeast(0)
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return "%02d:%02d".format(minutes, seconds)
+    return ms.coerceAtLeast(0L).milliseconds.toComponents { hours, minutes, seconds, _ ->
+        if (hours > 0) {
+            "%02d:%02d:%02d".format(Locale.ROOT, hours, minutes, seconds)
+        } else {
+            "%02d:%02d".format(Locale.ROOT, minutes, seconds)
+        }
+    }
 }
 
 fun calculateCurrentPlaybackPosition(

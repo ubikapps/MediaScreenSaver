@@ -2,6 +2,7 @@ package net.ubikapps.mediascreensaver.daydream
 
 import android.annotation.SuppressLint
 import android.service.dreams.DreamService
+import android.util.Log
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Scaffold
 import androidx.compose.ui.Modifier
@@ -23,6 +24,7 @@ const val TAG = "MediaScreenSaverService"
 
 class MediaScreenSaverService : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
 
+    private val lifecycleRegistry = LifecycleRegistry(this)
     private lateinit var savedStateRegistryController: SavedStateRegistryController
     private var composeView: ComposeView? = null
 
@@ -30,7 +32,7 @@ class MediaScreenSaverService : DreamService(), LifecycleOwner, SavedStateRegist
         super.onCreate()
         savedStateRegistryController = SavedStateRegistryController.create(this)
         savedStateRegistryController.performRestore(null)
-        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        handleLifecycleEventSafely(Lifecycle.Event.ON_CREATE)
     }
 
     @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
@@ -46,14 +48,14 @@ class MediaScreenSaverService : DreamService(), LifecycleOwner, SavedStateRegist
             setContent {
                 MediaScreenSaverTheme(
                     darkTheme = true,
-                    hideNavigationBars = true
+                    hideNavigationBars = true,
                 ) {
                     Scaffold(
                         modifier = Modifier.fillMaxSize(),
-                        containerColor = Color.Black
+                        containerColor = Color.Black,
                     ) { _ ->
                         ScreenSaverContent(
-                            onExitScreenSaver = { finish() }
+                            onExitScreenSaver = { finish() },
                         )
                     }
                 }
@@ -64,43 +66,96 @@ class MediaScreenSaverService : DreamService(), LifecycleOwner, SavedStateRegist
     }
 
     override fun onDetachedFromWindow() {
-        super.onDetachedFromWindow()
-        destroyLifecycleAndDisposeComposition()
+        try {
+            super.onDetachedFromWindow()
+        } catch (e: Throwable) {
+            Log.e(TAG, "Error in super.onDetachedFromWindow()", e)
+        } finally {
+            destroyLifecycleAndDisposeComposition()
+        }
     }
 
     override fun onDestroy() {
         destroyLifecycleAndDisposeComposition()
-        super.onDestroy()
+        try {
+            super.onDestroy()
+        } catch (e: Throwable) {
+            Log.e(TAG, "Error in super.onDestroy()", e)
+        }
     }
 
     override fun onDreamingStarted() {
         super.onDreamingStarted()
-        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
-        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        handleLifecycleEventSafely(Lifecycle.Event.ON_RESUME)
     }
 
     override fun onDreamingStopped() {
         super.onDreamingStopped()
-        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
-        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        handleLifecycleEventSafely(Lifecycle.Event.ON_STOP)
     }
 
     private fun destroyLifecycleAndDisposeComposition() {
-        composeView?.disposeComposition()
-        composeView = null
-        if (lifecycle.currentState != Lifecycle.State.DESTROYED) {
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        try {
+            composeView?.disposeComposition()
+        } catch (e: Throwable) {
+            Log.e(TAG, "Error disposing composition", e)
+        } finally {
+            composeView = null
+        }
+        handleLifecycleEventSafely(Lifecycle.Event.ON_DESTROY)
+    }
+
+    private fun handleLifecycleEventSafely(event: Lifecycle.Event) {
+        val current = lifecycleRegistry.currentState
+        when (event) {
+            Lifecycle.Event.ON_CREATE -> {
+                if (current == Lifecycle.State.INITIALIZED) {
+                    lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+                }
             }
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+            Lifecycle.Event.ON_START -> {
+                if (current == Lifecycle.State.CREATED) {
+                    lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+                }
             }
-            lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+            Lifecycle.Event.ON_RESUME -> {
+                if (current == Lifecycle.State.CREATED) {
+                    lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+                    lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+                } else if (current == Lifecycle.State.STARTED) {
+                    lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+                }
+            }
+            Lifecycle.Event.ON_PAUSE -> {
+                if (current == Lifecycle.State.RESUMED) {
+                    lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+                }
+            }
+            Lifecycle.Event.ON_STOP -> {
+                if (current == Lifecycle.State.RESUMED) {
+                    lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+                    lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+                } else if (current == Lifecycle.State.STARTED) {
+                    lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+                }
+            }
+            Lifecycle.Event.ON_DESTROY -> {
+                if (current == Lifecycle.State.RESUMED) {
+                    lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+                }
+                if (lifecycleRegistry.currentState == Lifecycle.State.STARTED) {
+                    lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+                }
+                if (lifecycleRegistry.currentState != Lifecycle.State.DESTROYED) {
+                    lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+                }
+            }
+            else -> {}
         }
     }
 
     override val lifecycle: Lifecycle
-        field = LifecycleRegistry(this)
+        get() = lifecycleRegistry
 
     override val savedStateRegistry: SavedStateRegistry
         get() = savedStateRegistryController.savedStateRegistry
