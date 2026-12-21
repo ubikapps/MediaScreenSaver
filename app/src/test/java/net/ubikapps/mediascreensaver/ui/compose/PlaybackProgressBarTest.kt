@@ -42,8 +42,20 @@ class PlaybackProgressBarTest {
     }
 
     @Test
-    fun formatTime_largeDuration_returnsCorrectMinutesAndSeconds() {
-        val result = formatTime(3661000L) // 61 minutes and 1 second
-        assertEquals("61:01", result)
+    fun formatTime_justUnderOneHour_returnsMinutesAndSeconds() {
+        val result = formatTime(3_599_000L) // 59 minutes and 59 seconds
+        assertEquals("59:59", result)
+    }
+
+    @Test
+    fun formatTime_oneHourAndMinutes_returnsHoursMinutesAndSeconds() {
+        val result = formatTime(3_661_000L) // 1 hour, 1 minute, and 1 second
+        assertEquals("01:01:01", result)
+    }
+
+    @Test
+    fun formatTime_multipleHours_returnsHoursMinutesAndSeconds() {
+        val result = formatTime(7_510_000L) // 2 hours, 5 minutes, and 10 seconds
+        assertEquals("02:05:10", result)
     }
 }
