@@ -145,6 +145,19 @@ fun PlaybackProgressBar(
 
 @Preview(showBackground = true, backgroundColor = 0xFF000000)
 @Composable
+fun PlaybackProgressBarPreviewOneHourPlus() {
+    val state = PlaybackState.Builder()
+        .setState(PlaybackState.STATE_PAUSED, 900000L, 1.0f)
+        .build()
+    PlaybackProgressBar(
+        playbackState = state,
+        duration = 5200000L,
+        modifier = Modifier.fillMaxWidth().padding(16.dp)
+    )
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF000000)
+@Composable
 fun PlaybackProgressBarPreview() {
     val state = PlaybackState.Builder()
         .setState(PlaybackState.STATE_PAUSED, 90000L, 1.0f)
